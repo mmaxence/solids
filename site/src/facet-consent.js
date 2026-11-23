@@ -10,11 +10,15 @@
  const text=index=>(messages[(document.documentElement?.lang||'en').split('-')[0]]||messages.en)[index];
  const key=`facet-consent:${site}:${version}`,privacy=()=>navigator.globalPrivacyControl===true||navigator.doNotTrack==='1';
  let choice=null,loaded=false;try{choice=localStorage.getItem(key);}catch{}
- const state=()=>{window.fieldnotesConsent=choice==='allow'&&!privacy();window.facetRouteConsent=window.fieldnotesConsent?version:null;};
+ const state=()=>{const allowed=choice==='allow'&&!privacy();if(window.fieldnotesConsent!==allowed)window.facetConsentRevision=(window.facetConsentRevision||0)+1;window.fieldnotesConsent=allowed;window.facetRouteConsent=window.fieldnotesConsent?version:null;};
  window.facetConsentCheck=()=>{try{choice=localStorage.getItem(key);}catch{choice=null;}state();return window.fieldnotesConsent===true;};
  const paint=()=>{state();const status=document.getElementById('fn-consent-status');if(status)status.textContent=privacy()?text(2):window.fieldnotesConsent?text(1):text(0);const allow=document.getElementById('fn-allow');if(allow)allow.disabled=privacy();};
  const start=()=>{if(!window.fieldnotesConsent||loaded)return;loaded=true;const tracker=document.createElement('script');tracker.src=origin+'/tracker.js?v=pages-v2';tracker.defer=true;tracker.referrerPolicy='no-referrer';tracker.dataset.project=site;if(config.page)tracker.dataset.page=config.page;tracker.dataset.routeConsent=version;if(config.navigationEvent==='astro:page-load')tracker.dataset.navigationEvent=config.navigationEvent;if(config.test==='true')tracker.dataset.test='true';tracker.onerror=()=>{loaded=false;const status=document.getElementById('fn-consent-status');if(status)status.textContent=text(3);};document.head.append(tracker);};
- const choose=value=>{choice=value;try{localStorage.setItem(key,value);}catch{}paint();start();};
+ const choose=value=>{
+  const wasAllowed=window.facetConsentCheck(),alreadyLoaded=loaded;
+  choice=value;try{localStorage.setItem(key,value);}catch{}paint();start();
+  if(value==='allow'&&!wasAllowed&&alreadyLoaded&&window.fieldnotesConsent&&typeof window.track==='function'&&window.track.supportsConsentRevision===true)window.track('page_view').catch(()=>{});
+ };
  const bind=()=>{for(const [id,value]of [['fn-allow','allow'],['fn-decline','deny'],['fn-withdraw','deny']]){const button=document.getElementById(id);if(button)button.onclick=()=>choose(value);}paint();start();};
  window.addEventListener('storage',event=>{if(event.key===key||event.key===null){choice=event.key===null?null:event.newValue;paint();start();}});
  document.addEventListener('astro:page-load',bind);
